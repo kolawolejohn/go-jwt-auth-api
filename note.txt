@@ -1,0 +1,79 @@
+go mod init go_auth
+
+install go packages
+go get github.com/gin-gonic/gin 
+go get go.mongodb.org/mongo-driver/mongo 
+go get github.com/joho/godotenv 
+go get github.com/golang-jwt/jwt/v5
+
+go install github.com/air-verse/air@latest
+
+
+---
+
+Interview scenario: revoking long-lived JWT tokens
+
+Question
+Your JWT tokens are valid for 24 hours. A user's account gets compromised, you ban them, but they can still access the API for 24 hours using the existing token. How do you revoke tokens immediately?
+
+High-level answer
+- JWTs are stateless, so once issued the server cannot "pull them back". To revoke immediately you need some server-side state that is checked on every request.
+- Common approaches:
+  - Short-lived access tokens + refresh tokens, and revoke the refresh token in the database.
+  - Maintain a blacklist/denylist of revoked token IDs (jti) in a fast store (e.g. Redis).
+  - Use a per-user "token version" stored in the database and embedded in the JWT; incrementing the version invalidates all old tokens.
+  - Check the user's status (active/disabled/deleted) in the database on every request; if the account is disabled, reject the request even if the token is not expired.
+
+What I implemented in this Go project
+- Stack: Go + Gin + MongoDB, with a modular structure:
+  - internal/auth: JWT creation/parsing and auth flows.
+  - internal/user: user model, repository, service, handlers.
+  - internal/http/middleware: authentication and authorization middleware.
+
+- JWT structure:
+  - In internal/auth/jwt.go I define a Claims type that embeds jwt.RegisteredClaims and adds Role.
+  - Tokens contain:
+    - Subject: the user ID.
+    - Role: the user role (e.g. "user", "admin").
+    - IssuedAt and ExpiresAt timestamps.
+
+- User model and soft delete:
+  - The User model in internal/user/model.go includes:
+    - Deleted bool
+    - DeletedAt *time.Time
+  - Deleting a user via admin endpoints is a soft delete: we set Deleted = true and DeletedAt = now, but keep the record.
+
+- Repository filtering:
+  - In internal/user/repo.go:
+    - FindByID filters by {"_id": id, "deleted": false}.
+    - FindByEmail and List also filter out deleted users.
+  - This means deleted users are not returned to the rest of the system and cannot log in.
+
+- Middleware enforcement (where revocation happens):
+  - In internal/http/middleware/auth.go I changed the AuthRequired middleware to:
+    - Accept both the jwtSecret and a userRepo.
+    - Parse and validate the JWT.
+    - Load the user from MongoDB using userRepo.FindByID(claims.Subject).
+    - If the user is not found or user.Deleted is true, abort the request with 401 Unauthorized.
+    - Otherwise, set user ID and role into the Gin context and call the next handler.
+  - In internal/http/router.go I wire this up by constructing a userRepo and passing it into AuthRequired.
+
+Effect on revocation
+- When I "ban" a user in this project, I soft-delete them via the admin user endpoints (which set Deleted = true).
+- Because every authenticated request:
+  - Validates the JWT, and
+  - Loads the user from the database and checks Deleted,
+  any deleted/banned account is rejected immediately.
+- Even if the JWT is still within its expiry window, the middleware refuses to serve requests for that user once their account is disabled.
+
+How I would describe this to an interviewer
+- I would start by acknowledging the limitation of pure stateless JWTs:
+  - "By default, JWTs are stateless. If you only check the signature and expiry, a compromised token remains valid until it expires."
+- Then I would describe the pattern I chose in this project:
+  - "In my Go/Gin project, I treat the JWT as proof of identity but not as the ultimate source of truth about account status. After verifying the token, my middleware always loads the user from MongoDB and checks that the account is still active."
+  - "Users have a Deleted flag in the database. When an admin bans a user, we mark them as deleted. The middleware checks this flag on every request, and if Deleted is true, we respond with 401 Unauthorized, even though the JWT is still cryptographically valid."
+- I would then connect it back to immediate revocation:
+  - "So if an account is compromised and I need to revoke access immediately, I don't wait for the token to expire. I disable the user in the database, and because every request re-validates the user, all existing tokens for that user effectively stop working right away."
+- Finally, I would mention possible enhancements:
+  - "In addition to this, I can shorten the access token lifetime and introduce a refresh token, or add a tokenVersion field per user. But the key idea in this project is: use the DB as the source of truth for whether a token can be honored, not just the token's expiry."
+
