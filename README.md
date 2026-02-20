@@ -71,6 +71,7 @@ The application reads configuration from environment variables via a .env file. 
 - MONGO_DB_NAME – database name
 - JWT_SECRET – secret key for signing JWTs
 - PORT – HTTP server port (e.g. 8080)
+- REDIS_ADDR – Redis address (e.g. localhost:6379)
 
 Example .env:
 
@@ -79,6 +80,7 @@ MONGO_URI=mongodb://localhost:27017
 MONGO_DB_NAME=go_jwt_auth_api
 JWT_SECRET=super-secret-key-change-me
 PORT=8080
+REDIS_ADDR=localhost:6379
 ```
 
 ## Getting started
@@ -234,4 +236,3 @@ Suggestions and PRs are welcome. Ideas to extend this project:
 - Add password reset flows.
 - Add more domain modules (orders, payments, etc.).
 - Add tests for handlers and services.
-
