@@ -9,14 +9,22 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func NewRouter(a *app.App) *gin.Engine {
 	r := gin.New()
 
-	r.Use(gin.Logger(), gin.Recovery())
+	r.Use(httpmw.RequestID())
+
+	if a.Logger != nil {
+		r.Use(httpmw.RequestLogger(a.Logger))
+	}
+
+	r.Use(httpmw.Metrics(), gin.Recovery())
 
 	r.GET("/health", health)
+	r.GET("/metrics", gin.WrapH(promhttp.Handler()))
 
 	api := r.Group("/api/v1")
 

@@ -4,24 +4,33 @@ import (
 	"context"
 	"go_auth/internal/app"
 	httpserver "go_auth/internal/http"
-	"log"
 	"net/http"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 func main() {
+	logger, err := zap.NewProduction()
+	if err != nil {
+		panic(err)
+	}
+
+	defer logger.Sync()
 
 	ctx := context.Background()
 
 	a, err := app.New(ctx)
 
 	if err != nil {
-		log.Fatalf("Startup failed : %v", err)
+		logger.Fatal("startup failed", zap.Error(err))
 	}
+
+	a.Logger = logger
 
 	defer func() {
 		if err := a.Close(ctx); err != nil {
-			log.Printf("Shutdown warning: %v", err)
+			logger.Error("shutdown warning", zap.Error(err))
 		}
 	}()
 
@@ -33,13 +42,13 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	log.Printf("Server Running on %s", srv.Addr)
+	logger.Info("server starting", zap.String("addr", srv.Addr))
 
 	if err := srv.ListenAndServe(); err != nil {
 		if err == http.ErrServerClosed {
-			log.Printf("Server closed")
+			logger.Info("server closed")
 			return
 		}
-		log.Fatalf("Server error %v", err)
+		logger.Fatal("server error", zap.Error(err))
 	}
 }
