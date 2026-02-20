@@ -12,6 +12,7 @@ type Config struct {
 	MongoDB    string
 	JWT_SECRET string
 	ServerPort string
+	RedisAddr  string
 }
 
 func extractEnv(key string) (string, error) {
@@ -52,11 +53,17 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	redisAddr, err := extractEnv("REDIS_ADDR")
+	if err != nil {
+		return Config{}, err
+	}
+
 	return Config{
 		MongoURI:   mongoURI,
 		MongoDB:    mongoDB,
 		JWT_SECRET: jwt_secret,
 		ServerPort: port,
+		RedisAddr:  redisAddr,
 	}, nil
 
 }

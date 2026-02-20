@@ -6,6 +6,7 @@ import (
 	httpmw "go_auth/internal/http/middleware"
 	"go_auth/internal/product"
 	"go_auth/internal/user"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -19,7 +20,14 @@ func NewRouter(a *app.App) *gin.Engine {
 
 	api := r.Group("/api/v1")
 
-	auth.RegisterRoutes(api, a)
+	loginLimiter := httpmw.RateLimit(httpmw.RateLimiterConfig{
+		Redis:     a.Redis,
+		Requests:  5,
+		Window:    1 * time.Minute,
+		KeyPrefix: "rl",
+	})
+
+	auth.RegisterRoutes(api, a, loginLimiter)
 
 	userRepo := user.NewRepo(a.MongoClient.DB)
 

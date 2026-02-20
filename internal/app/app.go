@@ -11,6 +11,7 @@ import (
 type App struct {
 	Config      config.Config
 	MongoClient *db.Mongo
+	Redis       *db.Redis
 }
 
 func New(ctx context.Context) (*App, error) {
@@ -26,19 +27,29 @@ func New(ctx context.Context) (*App, error) {
 		return nil, err
 	}
 
+	redisCli, err := db.NewRedis(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+
 	return &App{
 		Config:      cfg,
 		MongoClient: mongoCli,
+		Redis:       redisCli,
 	}, nil
 }
 
 func (a *App) Close(ctx context.Context) error {
-	if a.MongoClient == nil {
-		return nil
+	if a.MongoClient != nil {
+		if err := a.MongoClient.Disconnect(ctx); err != nil {
+			return fmt.Errorf("failed to close mongo connection")
+		}
 	}
 
-	if err := a.MongoClient.Disconnect(ctx); err != nil {
-		return fmt.Errorf("failed to close connection")
+	if a.Redis != nil {
+		if err := a.Redis.Close(); err != nil {
+			return fmt.Errorf("failed to close redis connection")
+		}
 	}
 
 	return nil

@@ -7,13 +7,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func RegisterRoutes(api *gin.RouterGroup, a *app.App) {
+func RegisterRoutes(api *gin.RouterGroup, a *app.App, loginMiddleware gin.HandlerFunc) {
 	userRepo := user.NewRepo(a.MongoClient.DB)
 	service := NewService(userRepo, a.Config.JWT_SECRET)
 	handler := NewHandler(service)
 
 	routes := api.Group("/auth")
 	routes.POST("/register", handler.Register)
-	routes.POST("/login", handler.Login)
+	routes.POST("/login", loginMiddleware, handler.Login)
 }
-
