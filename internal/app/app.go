@@ -6,12 +6,15 @@ import (
 
 	"go_auth/internal/config"
 	"go_auth/internal/db"
+
+	"go.uber.org/zap"
 )
 
 type App struct {
 	Config      config.Config
 	MongoClient *db.Mongo
 	Redis       *db.Redis
+	Logger      *zap.Logger
 }
 
 func New(ctx context.Context) (*App, error) {
